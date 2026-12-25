@@ -15,6 +15,7 @@ DOMAIN = "enden_zwave"
 DATA_CLIENT = "client"
 DATA_UNSUBSCRIBE = "unsubs"
 DATA_PLATFORM_SETUP = "platform_setup"
+DATA_TRAVEL_TIMES = "travel_times"
 
 EVENT_DEVICE_ADDED_TO_REGISTRY = f"{DOMAIN}_device_added_to_registry"
 
