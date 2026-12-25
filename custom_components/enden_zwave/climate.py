@@ -391,7 +391,9 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         except (IndexError, ValueError, TypeError):
             pass
 
-        return TemperatureConverter.convert(min_temp, base_unit, self.native_temperature_unit)
+        return TemperatureConverter.convert(
+            min_temp, base_unit, self.native_temperature_unit
+        )
 
     @property
     def max_temp(self) -> float:
@@ -407,7 +409,9 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         except (IndexError, ValueError, TypeError):
             pass
 
-        return TemperatureConverter.convert(max_temp, base_unit, self.native_temperature_unit)
+        return TemperatureConverter.convert(
+            max_temp, base_unit, self.native_temperature_unit
+        )
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set new target fan mode."""

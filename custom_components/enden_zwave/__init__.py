@@ -6,7 +6,6 @@ import asyncio
 from collections import defaultdict
 from collections.abc import Callable
 
-from zwave_js_server.client import Client as ZwaveClient
 from zwave_js_server.const import CommandClass
 from zwave_js_server.exceptions import BaseZwaveJSServerError, InvalidServerVersion
 from zwave_js_server.model.node import Node as ZwaveNode
@@ -34,6 +33,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .addon import get_addon_manager
 from .api import async_register_api
+from .client import ZwaveClient
 from .const import (
     ATTR_COMMAND_CLASS,
     ATTR_COMMAND_CLASS_NAME,
@@ -554,7 +554,10 @@ async def disconnect_client(hass: HomeAssistant, entry: ConfigEntry) -> None:
     for task in platform_setup_tasks:
         task.cancel()
 
-    await asyncio.gather(listen_task, platform_task, *platform_setup_tasks)
+    # A cancelled task must not cancel the unload, the entry would get stuck
+    await asyncio.gather(
+        listen_task, platform_task, *platform_setup_tasks, return_exceptions=True
+    )
 
     if client.connected:
         await client.disconnect()
