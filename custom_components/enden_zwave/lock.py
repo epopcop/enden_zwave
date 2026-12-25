@@ -1,4 +1,5 @@
 """Representation of Z-Wave locks."""
+
 from __future__ import annotations
 
 import logging
@@ -17,9 +18,8 @@ from zwave_js_server.const import (
 from zwave_js_server.model.value import Value as ZwaveValue
 from zwave_js_server.util.lock import clear_usercode, set_usercode
 
-from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN, LockEntity
+from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN, LockEntity, LockState
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_LOCKED, STATE_UNLOCKED
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -33,12 +33,12 @@ LOGGER = logging.getLogger(__name__)
 
 STATE_TO_ZWAVE_MAP: dict[int, dict[str, int | bool]] = {
     CommandClass.DOOR_LOCK: {
-        STATE_UNLOCKED: DoorLockMode.UNSECURED,
-        STATE_LOCKED: DoorLockMode.SECURED,
+        LockState.UNLOCKED: DoorLockMode.UNSECURED,
+        LockState.LOCKED: DoorLockMode.SECURED,
     },
     CommandClass.LOCK: {
-        STATE_UNLOCKED: False,
-        STATE_LOCKED: True,
+        LockState.UNLOCKED: False,
+        LockState.LOCKED: True,
     },
 }
 
@@ -118,11 +118,11 @@ class ZWaveLock(ZWaveBaseEntity, LockEntity):
 
     async def async_lock(self, **kwargs: dict[str, Any]) -> None:
         """Lock the lock."""
-        await self._set_lock_state(STATE_LOCKED)
+        await self._set_lock_state(LockState.LOCKED)
 
     async def async_unlock(self, **kwargs: dict[str, Any]) -> None:
         """Unlock the lock."""
-        await self._set_lock_state(STATE_UNLOCKED)
+        await self._set_lock_state(LockState.UNLOCKED)
 
     async def async_set_lock_usercode(self, code_slot: int, usercode: str) -> None:
         """Set the usercode to index X on the lock."""

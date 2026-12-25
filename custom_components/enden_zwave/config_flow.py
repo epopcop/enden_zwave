@@ -9,6 +9,8 @@ from typing import Any
 
 import aiohttp
 import voluptuous as vol
+from zwave_js_server.client import Client as ZwaveClient
+from zwave_js_server.model.value import Value as ZwaveValue
 from zwave_js_server.version import VersionInfo, get_server_version
 
 from homeassistant import config_entries, exceptions
@@ -26,6 +28,7 @@ from homeassistant.data_entry_flow import (
     FlowManager,
     FlowResult,
 )
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.hassio import is_hassio
 
@@ -37,11 +40,15 @@ from .const import (
     CONF_ADDON_LOG_LEVEL,
     CONF_ADDON_NETWORK_KEY,
     CONF_INTEGRATION_CREATED_ADDON,
+    CONF_LIGHT_CHANNELS,
     CONF_NETWORK_KEY,
     CONF_USB_PATH,
     CONF_USE_ADDON,
+    DATA_CLIENT,
     DOMAIN,
 )
+from .discovery import async_get_relay_channels
+from .helpers import get_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -304,7 +311,7 @@ class ConfigFlow(BaseZwaveJSFlow, config_entries.ConfigFlow, domain=DOMAIN):
         config_entry: config_entries.ConfigEntry,
     ) -> OptionsFlowHandler:
         """Return the options flow."""
-        return OptionsFlowHandler(config_entry)
+        return OptionsFlowHandler()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -492,10 +499,9 @@ class ConfigFlow(BaseZwaveJSFlow, config_entries.ConfigFlow, domain=DOMAIN):
 class OptionsFlowHandler(BaseZwaveJSFlow, config_entries.OptionsFlow):
     """Handle an options flow for Z-Wave JS."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+    def __init__(self) -> None:
         """Set up the options flow."""
         super().__init__()
-        self.config_entry = config_entry
         self.original_addon_config: dict[str, Any] | None = None
         self.revert_reason: str | None = None
 
@@ -512,11 +518,61 @@ class OptionsFlowHandler(BaseZwaveJSFlow, config_entries.OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Manage the options."""
-        if is_hassio(self.hass):
-            return await self.async_step_on_supervisor()
+        """Choose what to change."""
+        connection = "on_supervisor" if is_hassio(self.hass) else "manual"
+        return self.async_show_menu(
+            step_id="init", menu_options=["channels", connection]
+        )
 
-        return await self.async_step_manual()
+    async def async_step_channels(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Choose which relay channels are a light."""
+        if self.config_entry.state is not config_entries.ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+
+        if user_input is not None:
+            return self.async_create_entry(
+                title=TITLE,
+                data={
+                    **self.config_entry.options,
+                    CONF_LIGHT_CHANNELS: user_input[CONF_LIGHT_CHANNELS],
+                },
+            )
+
+        client = self.hass.data[DOMAIN][self.config_entry.entry_id][DATA_CLIENT]
+        if client.driver is None:
+            return self.async_abort(reason="not_loaded")
+        channels = {
+            value.value_id: self._async_channel_name(client, value)
+            for node in client.driver.controller.nodes.values()
+            for value in async_get_relay_channels(node)
+        }
+        selected = self.config_entry.options.get(CONF_LIGHT_CHANNELS, [])
+        return self.async_show_form(
+            step_id="channels",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_LIGHT_CHANNELS,
+                        default=[item for item in selected if item in channels],
+                    ): cv.multi_select(channels)
+                }
+            ),
+        )
+
+    @callback
+    def _async_channel_name(self, client: ZwaveClient, value: ZwaveValue) -> str:
+        """Describe a channel by its entity's name, node and channel number."""
+        unique_id = get_unique_id(client.driver.controller.home_id, value.value_id)
+        ent_reg = er.async_get(self.hass)
+        channel = f"node {value.node.node_id}, channel {value.endpoint or 0}"
+        for platform in ("switch", "light"):
+            if (
+                entity_id := ent_reg.async_get_entity_id(platform, DOMAIN, unique_id)
+            ) and (state := self.hass.states.get(entity_id)):
+                return f"{state.name} ({channel})"
+        return channel.capitalize()
 
     async def async_step_manual(
         self, user_input: dict[str, Any] | None = None
@@ -557,7 +613,9 @@ class OptionsFlowHandler(BaseZwaveJSFlow, config_entries.OptionsFlow):
             self.hass.async_create_task(
                 self.hass.config_entries.async_reload(self.config_entry.entry_id)
             )
-            return self.async_create_entry(title=TITLE, data={})
+            return self.async_create_entry(
+                title=TITLE, data=dict(self.config_entry.options)
+            )
 
         return self.async_show_form(
             step_id="manual", data_schema=get_manual_schema(user_input), errors=errors
@@ -689,7 +747,9 @@ class OptionsFlowHandler(BaseZwaveJSFlow, config_entries.OptionsFlow):
         self.hass.async_create_task(
             self.hass.config_entries.async_reload(self.config_entry.entry_id)
         )
-        return self.async_create_entry(title=TITLE, data={})
+        return self.async_create_entry(
+            title=TITLE, data=dict(self.config_entry.options)
+        )
 
     async def async_revert_addon_config(self, reason: str) -> FlowResult:
         """Abort the options flow.

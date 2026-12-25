@@ -55,8 +55,10 @@ async def async_setup_entry(
     def async_add_light(info: ZwaveDiscoveryInfo) -> None:
         """Add Z-Wave Light."""
 
-        light = ZwaveLight(config_entry, client, info)
-        async_add_entities([light])
+        if info.platform_hint == "relay":
+            async_add_entities([ZwaveRelayLight(config_entry, client, info)])
+        else:
+            async_add_entities([ZwaveLight(config_entry, client, info)])
 
     hass.data[DOMAIN][config_entry.entry_id][DATA_UNSUBSCRIBE].append(
         async_dispatcher_connect(
@@ -418,3 +420,33 @@ class ZwaveLight(ZWaveBaseEntity, LightEntity):
             self._rgbw_color = (red, green, blue, white)
             # Light supports rgbw, set color mode to rgbw
             self._color_mode = ColorMode.RGBW
+
+
+class ZwaveRelayLight(ZWaveBaseEntity, LightEntity):
+    """Representation of a light on a relay channel, which can only be on or off."""
+
+    _attr_color_mode = ColorMode.ONOFF
+    _attr_supported_color_modes = {ColorMode.ONOFF}
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return true if the light is on."""
+        if self.info.primary_value.value is None:
+            return None
+        return bool(self.info.primary_value.value)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the light on."""
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn the light off."""
+        await self._async_set(False)
+
+    async def _async_set(self, on: bool) -> None:
+        """Switch the relay."""
+        target_value = self.get_zwave_value(
+            "targetValue", add_to_watched_value_ids=False
+        )
+        if target_value is not None:
+            await self.info.node.async_set_value(target_value, on)

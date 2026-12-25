@@ -1,4 +1,5 @@
 """Methods and classes related to executing Z-Wave commands and publishing these to hass."""
+
 from __future__ import annotations
 
 import asyncio
@@ -31,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def parameter_name_does_not_need_bitmask(
-    val: dict[str, int | str | list[str]]
+    val: dict[str, int | str | list[str]],
 ) -> dict[str, int | str | list[str]]:
     """Validate that if a parameter name is provided, bitmask is not as well."""
     if isinstance(val[const.ATTR_CONFIG_PARAMETER], str) and (

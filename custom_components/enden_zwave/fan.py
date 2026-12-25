@@ -9,8 +9,8 @@ from zwave_js_server.client import Client as ZwaveClient
 
 from homeassistant.components.fan import (
     DOMAIN as FAN_DOMAIN,
-    SUPPORT_SET_SPEED,
     FanEntity,
+    FanEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -26,7 +26,9 @@ from .const import DATA_CLIENT, DATA_UNSUBSCRIBE, DOMAIN
 from .discovery import ZwaveDiscoveryInfo
 from .entity import ZWaveBaseEntity
 
-SUPPORTED_FEATURES = SUPPORT_SET_SPEED
+SUPPORTED_FEATURES = (
+    FanEntityFeature.SET_SPEED | FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF
+)
 
 SPEED_RANGE = (1, 99)  # off is not included
 
@@ -74,7 +76,6 @@ class ZwaveFan(ZWaveBaseEntity, FanEntity):
 
     async def async_turn_on(
         self,
-        speed: str | None = None,
         percentage: int | None = None,
         preset_mode: str | None = None,
         **kwargs: Any,
@@ -109,6 +110,6 @@ class ZwaveFan(ZWaveBaseEntity, FanEntity):
         return int_states_in_range(SPEED_RANGE)
 
     @property
-    def supported_features(self) -> int:
+    def supported_features(self) -> FanEntityFeature:
         """Flag supported features."""
         return SUPPORTED_FEATURES
