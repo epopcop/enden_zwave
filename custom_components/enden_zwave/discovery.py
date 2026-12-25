@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -192,6 +192,8 @@ DOMEX_BLIND_CHANNEL: dict[str, Any] = {
     "allow_multi": True,
 }
 
+TIMED_BLIND_COVER_SCHEMA = ZWaveDiscoverySchema(platform="cover", **DOMEX_BLIND_CHANNEL)
+
 # For device class mapping see:
 # https://github.com/zwave-js/node-zwave-js/blob/master/packages/config/config/deviceClasses.json
 DISCOVERY_SCHEMAS = [
@@ -273,7 +275,7 @@ DISCOVERY_SCHEMAS = [
     # Domex wall switch with blind channels: travel time settings and the cover.
     # The light entity these channels had before is still created further down.
     ZWaveDiscoverySchema(platform="number", **DOMEX_BLIND_CHANNEL),
-    ZWaveDiscoverySchema(platform="cover", **DOMEX_BLIND_CHANNEL),
+    TIMED_BLIND_COVER_SCHEMA,
     # Vision Security ZL7432 In Wall Dual Relay Switch
     ZWaveDiscoverySchema(
         platform="switch",
@@ -607,9 +609,45 @@ DISCOVERY_SCHEMAS = [
 
 
 @callback
-def async_discover_values(node: ZwaveNode) -> Generator[ZwaveDiscoveryInfo]:
-    """Run discovery on ZWave node and return matching (primary) values."""
+def async_is_duplicate_channel(value: ZwaveValue) -> bool:
+    """Return if a value of a Domex wall switch only duplicates its channels.
+
+    The switch as a whole reports a dimmer that switches everything at once, and the
+    blind channels also report a relay that moves the blind.
+    """
+    node = value.node
+    if (node.manufacturer_id, node.product_type, node.product_id) != (0, 4, 6):
+        return False
+    if value.command_class == CommandClass.SWITCH_MULTILEVEL:
+        return not value.endpoint
+    return value.command_class == CommandClass.SWITCH_BINARY and (
+        check_endpoint_device_class(value, TIMED_BLIND_COVER_SCHEMA)
+    )
+
+
+@callback
+def async_get_relay_channels(node: ZwaveNode) -> list[ZwaveValue]:
+    """Return the relay channels of a node, which can be a switch or a light."""
+    return [
+        value
+        for value in node.values.values()
+        if check_value(value, SWITCH_BINARY_CURRENT_VALUE_SCHEMA)
+        and not async_is_duplicate_channel(value)
+    ]
+
+
+@callback
+def async_discover_values(
+    node: ZwaveNode, light_channels: Collection[str] = ()
+) -> Generator[ZwaveDiscoveryInfo]:
+    """Run discovery on ZWave node and return matching (primary) values.
+
+    `light_channels` are the value IDs of relay channels that should be a light.
+    """
     for value in node.values.values():
+        if async_is_duplicate_channel(value):
+            continue
+
         for schema in DISCOVERY_SCHEMAS:
             # check manufacturer_id
             if (
@@ -703,13 +741,21 @@ def async_discover_values(node: ZwaveNode) -> Generator[ZwaveDiscoveryInfo]:
                     resolved_data
                 )
 
+            platform, hint = schema.platform, schema.hint
+            if (
+                platform == "switch"
+                and value.value_id in light_channels
+                and check_value(value, SWITCH_BINARY_CURRENT_VALUE_SCHEMA)
+            ):
+                platform, hint = "light", "relay"
+
             # all checks passed, this value belongs to an entity
             yield ZwaveDiscoveryInfo(
                 node=value.node,
                 primary_value=value,
                 assumed_state=schema.assumed_state,
-                platform=schema.platform,
-                platform_hint=schema.hint,
+                platform=platform,
+                platform_hint=hint,
                 platform_data_template=schema.data_template,
                 platform_data=resolved_data,
                 additional_value_ids_to_watch=additional_value_ids_to_watch,

@@ -24,6 +24,8 @@ EVENT_VALUE_UPDATED = "value updated"
 class ZWaveBaseEntity(Entity):
     """Generic Entity Class for a Z-Wave Device."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self, config_entry: ConfigEntry, client: ZwaveClient, info: ZwaveDiscoveryInfo
     ) -> None:
@@ -105,39 +107,29 @@ class ZWaveBaseEntity(Entity):
         alternate_value_name: str | None = None,
         additional_info: list[str] | None = None,
         name_suffix: str | None = None,
-    ) -> str:
-        """Generate entity name."""
-        if additional_info is None:
-            additional_info = []
-        name: str = (
-            self.info.node.name
-            or self.info.node.device_config.description
-            or f"Node {self.info.node.node_id}"
-        )
+    ) -> str | None:
+        """Generate the entity name, which Home Assistant shows after the device name.
+
+        Returns None for the main entity of the device, which has no name of its own.
+        """
+        parts: list[str] = []
         if name_suffix:
-            name = f"{name} {name_suffix}"
+            parts.append(name_suffix)
         if include_value_name:
-            value_name = (
+            parts.append(
                 alternate_value_name
                 or self.info.primary_value.metadata.label
                 or self.info.primary_value.property_key_name
                 or self.info.primary_value.property_name
             )
-            name = f"{name}: {value_name}"
-        for item in additional_info:
+        name = ": ".join(str(part) for part in parts)
+        for item in additional_info or []:
             if item:
                 name += f" - {item}"
         # append endpoint if > 1
-        if self.info.primary_value.endpoint > 1:
-            # name += f" ({self.info.primary_value.endpoint})"
+        if (self.info.primary_value.endpoint or 0) > 1:
             name += f" Endpoint {self.info.primary_value.endpoint}"
-
-        _LOGGER.debug(
-            "[%s] Generated name: %s",
-            self.entity_id,
-            name,
-        )
-        return name
+        return name.strip() or None
 
     @property
     def available(self) -> bool:

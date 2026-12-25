@@ -9,19 +9,9 @@ from zwave_js_server.client import Client as ZwaveClient
 from zwave_js_server.const import CommandClass
 
 from homeassistant.components.binary_sensor import (
-    DEVICE_CLASS_DOOR,
-    DEVICE_CLASS_GAS,
-    DEVICE_CLASS_HEAT,
-    DEVICE_CLASS_LOCK,
-    DEVICE_CLASS_MOISTURE,
-    DEVICE_CLASS_MOTION,
-    DEVICE_CLASS_PROBLEM,
-    DEVICE_CLASS_SAFETY,
-    DEVICE_CLASS_SMOKE,
-    DEVICE_CLASS_SOUND,
     DOMAIN as BINARY_SENSOR_DOMAIN,
+    BinarySensorDeviceClass,
     BinarySensorEntity,
-    SensorDeviceClass,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -71,68 +61,68 @@ NOTIFICATION_SENSOR_MAPPINGS: list[NotificationSensorMapping] = [
         # NotificationType 1: Smoke Alarm - State Id's 1 and 2 - Smoke detected
         "type": NOTIFICATION_SMOKE_ALARM,
         "states": ["1", "2"],
-        "device_class": DEVICE_CLASS_SMOKE,
+        "device_class": BinarySensorDeviceClass.SMOKE,
     },
     {
         # NotificationType 1: Smoke Alarm - All other State Id's
         "type": NOTIFICATION_SMOKE_ALARM,
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 2: Carbon Monoxide - State Id's 1 and 2
         "type": NOTIFICATION_CARBON_MONOOXIDE,
         "states": ["1", "2"],
-        "device_class": DEVICE_CLASS_GAS,
+        "device_class": BinarySensorDeviceClass.GAS,
     },
     {
         # NotificationType 2: Carbon Monoxide - All other State Id's
         "type": NOTIFICATION_CARBON_MONOOXIDE,
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 3: Carbon Dioxide - State Id's 1 and 2
         "type": NOTIFICATION_CARBON_DIOXIDE,
         "states": ["1", "2"],
-        "device_class": DEVICE_CLASS_GAS,
+        "device_class": BinarySensorDeviceClass.GAS,
     },
     {
         # NotificationType 3: Carbon Dioxide - All other State Id's
         "type": NOTIFICATION_CARBON_DIOXIDE,
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 4: Heat - State Id's 1, 2, 5, 6 (heat/underheat)
         "type": NOTIFICATION_HEAT,
         "states": ["1", "2", "5", "6"],
-        "device_class": DEVICE_CLASS_HEAT,
+        "device_class": BinarySensorDeviceClass.HEAT,
     },
     {
         # NotificationType 4: Heat - All other State Id's
         "type": NOTIFICATION_HEAT,
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 5: Water - State Id's 1, 2, 3, 4
         "type": NOTIFICATION_WATER,
         "states": ["1", "2", "3", "4"],
-        "device_class": DEVICE_CLASS_MOISTURE,
+        "device_class": BinarySensorDeviceClass.MOISTURE,
     },
     {
         # NotificationType 5: Water - All other State Id's
         "type": NOTIFICATION_WATER,
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 6: Access Control - State Id's 1, 2, 3, 4 (Lock)
         "type": NOTIFICATION_ACCESS_CONTROL,
         "states": ["1", "2", "3", "4"],
-        "device_class": DEVICE_CLASS_LOCK,
+        "device_class": BinarySensorDeviceClass.LOCK,
     },
     {
         # NotificationType 6: Access Control - State Id 16 (door/window open)
         "type": NOTIFICATION_ACCESS_CONTROL,
         "states": ["22"],
-        "device_class": DEVICE_CLASS_DOOR,
+        "device_class": BinarySensorDeviceClass.DOOR,
     },
     {
         # NotificationType 6: Access Control - State Id 17 (door/window closed)
@@ -144,55 +134,55 @@ NOTIFICATION_SENSOR_MAPPINGS: list[NotificationSensorMapping] = [
         # NotificationType 7: Home Security - State Id's 1, 2 (intrusion)
         "type": NOTIFICATION_HOME_SECURITY,
         "states": ["1", "2"],
-        "device_class": DEVICE_CLASS_SAFETY,
+        "device_class": BinarySensorDeviceClass.SAFETY,
     },
     {
         # NotificationType 7: Home Security - State Id's 3, 4, 9 (tampering)
         "type": NOTIFICATION_HOME_SECURITY,
         "states": ["3", "4", "9"],
-        "device_class": DEVICE_CLASS_SAFETY,
+        "device_class": BinarySensorDeviceClass.SAFETY,
     },
     {
         # NotificationType 7: Home Security - State Id's 5, 6 (glass breakage)
         "type": NOTIFICATION_HOME_SECURITY,
         "states": ["5", "6"],
-        "device_class": DEVICE_CLASS_SAFETY,
+        "device_class": BinarySensorDeviceClass.SAFETY,
     },
     {
         # NotificationType 7: Home Security - State Id's 7, 8 (motion)
         "type": NOTIFICATION_HOME_SECURITY,
         "states": ["7", "8"],
-        "device_class": DEVICE_CLASS_MOTION,
+        "device_class": BinarySensorDeviceClass.MOTION,
     },
     {
         # NotificationType 9: System - State Id's 1, 2, 6, 7
         "type": NOTIFICATION_SYSTEM,
         "states": ["1", "2", "6", "7"],
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 10: Emergency - State Id's 1, 2, 3
         "type": NOTIFICATION_EMERGENCY,
         "states": ["1", "2", "3"],
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
     {
         # NotificationType 14: Siren
         "type": NOTIFICATION_SIREN,
         "states": ["1"],
-        "device_class": DEVICE_CLASS_SOUND,
+        "device_class": BinarySensorDeviceClass.SOUND,
     },
     {
         # NotificationType 18: Gas
         "type": NOTIFICATION_GAS,
         "states": ["1", "2", "3", "4"],
-        "device_class": DEVICE_CLASS_GAS,
+        "device_class": BinarySensorDeviceClass.GAS,
     },
     {
         # NotificationType 18: Gas
         "type": NOTIFICATION_GAS,
         "states": ["6"],
-        "device_class": DEVICE_CLASS_PROBLEM,
+        "device_class": BinarySensorDeviceClass.PROBLEM,
     },
 ]
 
@@ -214,7 +204,7 @@ PROPERTY_SENSOR_MAPPINGS: list[PropertySensorMapping] = [
     {
         "property_name": PROPERTY_DOOR_STATUS,
         "on_states": ["open"],
-        "device_class": DEVICE_CLASS_DOOR,
+        "device_class": BinarySensorDeviceClass.DOOR,
         "enabled": True,
     },
 ]
@@ -274,7 +264,7 @@ class ZWaveBooleanBinarySensor(ZWaveBaseEntity, BinarySensorEntity):
         # Entity class attributes
         self._attr_name = self.generate_name(include_value_name=True)
         self._attr_device_class = (
-            SensorDeviceClass.BATTERY
+            BinarySensorDeviceClass.BATTERY
             if self.info.primary_value.command_class == CommandClass.BATTERY
             else None
         )

@@ -23,40 +23,27 @@ from homeassistant.components.climate import (
     DEFAULT_MAX_TEMP,
     DEFAULT_MIN_TEMP,
     ClimateEntity,
+    ClimateEntityFeature,
+    HVACAction,
+    HVACMode,
 )
 from homeassistant.components.climate.const import (
     ATTR_HVAC_MODE,
     ATTR_TARGET_TEMP_HIGH,
     ATTR_TARGET_TEMP_LOW,
-    CURRENT_HVAC_COOL,
-    CURRENT_HVAC_FAN,
-    CURRENT_HVAC_HEAT,
-    CURRENT_HVAC_IDLE,
     DOMAIN as CLIMATE_DOMAIN,
-    HVAC_MODE_COOL,
-    HVAC_MODE_DRY,
-    HVAC_MODE_FAN_ONLY,
-    HVAC_MODE_HEAT,
-    HVAC_MODE_HEAT_COOL,
-    HVAC_MODE_OFF,
     PRESET_NONE,
-    SUPPORT_FAN_MODE,
-    SUPPORT_PRESET_MODE,
-    SUPPORT_TARGET_TEMPERATURE,
-    SUPPORT_TARGET_TEMPERATURE_RANGE,
-)
-from homeassistant.components.zwave_js.discovery_data_template import (
-    DynamicCurrentTempClimateDataTemplate,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, PRECISION_TENTHS, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.temperature import convert_temperature
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import DATA_CLIENT, DATA_UNSUBSCRIBE, DOMAIN
 from .discovery import ZwaveDiscoveryInfo
+from .discovery_data_template import DynamicCurrentTempClimateDataTemplate
 from .entity import ZWaveBaseEntity
 from .helpers import get_value_of_zwave_value
 
@@ -64,35 +51,35 @@ from .helpers import get_value_of_zwave_value
 # Note: We treat "auto" as "heat_cool" as most Z-Wave devices
 # report auto_changeover as auto without schedule support.
 ZW_HVAC_MODE_MAP: dict[int, str] = {
-    ThermostatMode.OFF: HVAC_MODE_OFF,
-    ThermostatMode.HEAT: HVAC_MODE_HEAT,
-    ThermostatMode.COOL: HVAC_MODE_COOL,
+    ThermostatMode.OFF: HVACMode.OFF,
+    ThermostatMode.HEAT: HVACMode.HEAT,
+    ThermostatMode.COOL: HVACMode.COOL,
     # Z-Wave auto mode is actually heat/cool in the hass world
-    ThermostatMode.AUTO: HVAC_MODE_HEAT_COOL,
-    ThermostatMode.AUXILIARY: HVAC_MODE_HEAT,
-    ThermostatMode.FAN: HVAC_MODE_FAN_ONLY,
-    ThermostatMode.FURNANCE: HVAC_MODE_HEAT,
-    ThermostatMode.DRY: HVAC_MODE_DRY,
-    ThermostatMode.AUTO_CHANGE_OVER: HVAC_MODE_HEAT_COOL,
-    ThermostatMode.HEATING_ECON: HVAC_MODE_HEAT,
-    ThermostatMode.COOLING_ECON: HVAC_MODE_COOL,
-    ThermostatMode.AWAY: HVAC_MODE_HEAT_COOL,
-    ThermostatMode.FULL_POWER: HVAC_MODE_HEAT,
+    ThermostatMode.AUTO: HVACMode.HEAT_COOL,
+    ThermostatMode.AUXILIARY: HVACMode.HEAT,
+    ThermostatMode.FAN: HVACMode.FAN_ONLY,
+    ThermostatMode.FURNANCE: HVACMode.HEAT,
+    ThermostatMode.DRY: HVACMode.DRY,
+    ThermostatMode.AUTO_CHANGE_OVER: HVACMode.HEAT_COOL,
+    ThermostatMode.HEATING_ECON: HVACMode.HEAT,
+    ThermostatMode.COOLING_ECON: HVACMode.COOL,
+    ThermostatMode.AWAY: HVACMode.HEAT_COOL,
+    ThermostatMode.FULL_POWER: HVACMode.HEAT,
 }
 
 HVAC_CURRENT_MAP: dict[int, str] = {
-    ThermostatOperatingState.IDLE: CURRENT_HVAC_IDLE,
-    ThermostatOperatingState.PENDING_HEAT: CURRENT_HVAC_IDLE,
-    ThermostatOperatingState.HEATING: CURRENT_HVAC_HEAT,
-    ThermostatOperatingState.PENDING_COOL: CURRENT_HVAC_IDLE,
-    ThermostatOperatingState.COOLING: CURRENT_HVAC_COOL,
-    ThermostatOperatingState.FAN_ONLY: CURRENT_HVAC_FAN,
-    ThermostatOperatingState.VENT_ECONOMIZER: CURRENT_HVAC_FAN,
-    ThermostatOperatingState.AUX_HEATING: CURRENT_HVAC_HEAT,
-    ThermostatOperatingState.SECOND_STAGE_HEATING: CURRENT_HVAC_HEAT,
-    ThermostatOperatingState.SECOND_STAGE_COOLING: CURRENT_HVAC_COOL,
-    ThermostatOperatingState.SECOND_STAGE_AUX_HEAT: CURRENT_HVAC_HEAT,
-    ThermostatOperatingState.THIRD_STAGE_AUX_HEAT: CURRENT_HVAC_HEAT,
+    ThermostatOperatingState.IDLE: HVACAction.IDLE,
+    ThermostatOperatingState.PENDING_HEAT: HVACAction.IDLE,
+    ThermostatOperatingState.HEATING: HVACAction.HEATING,
+    ThermostatOperatingState.PENDING_COOL: HVACAction.IDLE,
+    ThermostatOperatingState.COOLING: HVACAction.COOLING,
+    ThermostatOperatingState.FAN_ONLY: HVACAction.FAN,
+    ThermostatOperatingState.VENT_ECONOMIZER: HVACAction.FAN,
+    ThermostatOperatingState.AUX_HEATING: HVACAction.HEATING,
+    ThermostatOperatingState.SECOND_STAGE_HEATING: HVACAction.HEATING,
+    ThermostatOperatingState.SECOND_STAGE_COOLING: HVACAction.COOLING,
+    ThermostatOperatingState.SECOND_STAGE_AUX_HEAT: HVACAction.HEATING,
+    ThermostatOperatingState.THIRD_STAGE_AUX_HEAT: HVACAction.HEATING,
 }
 
 ATTR_FAN_STATE = "fan_state"
@@ -190,17 +177,21 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
             check_all_endpoints=True,
         )
         self._set_modes_and_presets()
-        self._supported_features = 0
+        self._supported_features = ClimateEntityFeature(0)
+        if HVACMode.OFF in self._hvac_modes and len(self._hvac_modes) > 1:
+            self._supported_features |= (
+                ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
+            )
         if len(self._hvac_presets) > 1:
-            self._supported_features |= SUPPORT_PRESET_MODE
+            self._supported_features |= ClimateEntityFeature.PRESET_MODE
         # If any setpoint value exists, we can assume temperature
         # can be set
         if any(self._setpoint_values.values()):
-            self._supported_features |= SUPPORT_TARGET_TEMPERATURE
-        if HVAC_MODE_HEAT_COOL in self.hvac_modes:
-            self._supported_features |= SUPPORT_TARGET_TEMPERATURE_RANGE
+            self._supported_features |= ClimateEntityFeature.TARGET_TEMPERATURE
+        if HVACMode.HEAT_COOL in self.hvac_modes:
+            self._supported_features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
         if self._fan_mode:
-            self._supported_features |= SUPPORT_FAN_MODE
+            self._supported_features |= ClimateEntityFeature.FAN_MODE
 
     def _setpoint_value(self, setpoint_type: ThermostatSetpointType) -> ZwaveValue:
         """Optionally return a ZwaveValue for a setpoint."""
@@ -244,7 +235,7 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         return THERMOSTAT_MODE_SETPOINT_MAP.get(int(self._current_mode.value), [])
 
     @property
-    def temperature_unit(self) -> str:
+    def native_temperature_unit(self) -> str:
         """Return the unit of measurement used by the platform."""
         if (
             self._unit_value
@@ -264,11 +255,11 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         """Return hvac operation ie. heat, cool mode."""
         if self._current_mode is None:
             # Thermostat(valve) with no support for setting a mode is considered heating-only
-            return HVAC_MODE_HEAT
+            return HVACMode.HEAT
         if self._current_mode.value is None:
             # guard missing value
-            return HVAC_MODE_HEAT
-        return ZW_HVAC_MODE_MAP.get(int(self._current_mode.value), HVAC_MODE_HEAT_COOL)
+            return HVACMode.HEAT
+        return ZW_HVAC_MODE_MAP.get(int(self._current_mode.value), HVACMode.HEAT_COOL)
 
     @property
     def hvac_modes(self) -> list[str]:
@@ -291,12 +282,12 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         return get_value_of_zwave_value(self._current_humidity)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current temperature."""
         return get_value_of_zwave_value(self._current_temp)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the temperature we try to reach."""
         if self._current_mode and self._current_mode.value is None:
             # guard missing value
@@ -308,7 +299,7 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         return get_value_of_zwave_value(temp)
 
     @property
-    def target_temperature_high(self) -> float | None:
+    def native_target_temperature_high(self) -> float | None:
         """Return the highbound target temperature we try to reach."""
         if self._current_mode and self._current_mode.value is None:
             # guard missing value
@@ -320,13 +311,13 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         return get_value_of_zwave_value(temp)
 
     @property
-    def target_temperature_low(self) -> float | None:
+    def native_target_temperature_low(self) -> float | None:
         """Return the lowbound target temperature we try to reach."""
         if self._current_mode and self._current_mode.value is None:
             # guard missing value
             return None
         if len(self._current_mode_setpoint_enums) > 1:
-            return self.target_temperature
+            return self.native_target_temperature
         return None
 
     @property
@@ -382,7 +373,7 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
         return None
 
     @property
-    def supported_features(self) -> int:
+    def supported_features(self) -> ClimateEntityFeature:
         """Return the list of supported features."""
         return self._supported_features
 
@@ -395,12 +386,12 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
             temp = self._setpoint_value(self._current_mode_setpoint_enums[0])
             if temp.metadata.min:
                 min_temp = temp.metadata.min
-                base_unit = self.temperature_unit
+                base_unit = self.native_temperature_unit
         # In case of any error, we fallback to the default
         except (IndexError, ValueError, TypeError):
             pass
 
-        return convert_temperature(min_temp, base_unit, self.temperature_unit)
+        return TemperatureConverter.convert(min_temp, base_unit, self.native_temperature_unit)
 
     @property
     def max_temp(self) -> float:
@@ -411,12 +402,12 @@ class ZWaveClimate(ZWaveBaseEntity, ClimateEntity):
             temp = self._setpoint_value(self._current_mode_setpoint_enums[0])
             if temp.metadata.max:
                 max_temp = temp.metadata.max
-                base_unit = self.temperature_unit
+                base_unit = self.native_temperature_unit
         # In case of any error, we fallback to the default
         except (IndexError, ValueError, TypeError):
             pass
 
-        return convert_temperature(max_temp, base_unit, self.temperature_unit)
+        return TemperatureConverter.convert(max_temp, base_unit, self.native_temperature_unit)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set new target fan mode."""
@@ -500,10 +491,10 @@ class DynamicCurrentTempClimate(ZWaveClimate):
         )
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current temperature."""
         assert self.info.platform_data
         val = get_value_of_zwave_value(
             self.data_template.current_temperature_value(self.info.platform_data)
         )
-        return val if val is not None else super().current_temperature
+        return val if val is not None else super().native_current_temperature

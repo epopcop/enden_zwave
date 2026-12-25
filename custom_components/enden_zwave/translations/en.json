@@ -60,7 +60,8 @@
             "addon_start_failed": "Failed to start the Z-Wave JS add-on.",
             "already_configured": "Device is already configured",
             "cannot_connect": "Failed to connect",
-            "different_device": "The connected USB device is not the same as previously configured for this config entry. Please instead create a new config entry for the new device."
+            "different_device": "The connected USB device is not the same as previously configured for this config entry. Please instead create a new config entry for the new device.",
+            "not_loaded": "The controller is not connected. Try again when it is."
         },
         "error": {
             "cannot_connect": "Failed to connect",
@@ -98,6 +99,21 @@
             },
             "start_addon": {
                 "title": "The Z-Wave JS add-on is starting."
+            },
+            "init": {
+                "menu_options": {
+                    "channels": "Lights and switches",
+                    "manual": "Controller address",
+                    "on_supervisor": "Connection"
+                },
+                "title": "What do you want to change?"
+            },
+            "channels": {
+                "data": {
+                    "light_channels": "Channels with a light"
+                },
+                "description": "Select the channels that control a light. The others stay a switch. Changing a channel gives it a new entity ID, so update automations, scenes and dashboards that use the old one.",
+                "title": "Lights and switches"
             }
         }
     },

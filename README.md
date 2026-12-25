@@ -18,6 +18,16 @@ The position is calculated, so expect partial moves to be off by about a second 
 travel. Every full open or close corrects it. The light entities these channels had
 before are still created, so existing automations keep working.
 
+## Lights and switches
+
+A relay channel doesn't say what is connected to it, so every channel starts as a switch.
+To show some of them as lights, open the integration's **Configure** menu, choose
+**Lights and switches** and select them. Keep things like a water heater a switch, so
+"turn on all the lights" can't reach them.
+
+A changed channel gets a new entity ID (`switch.x` becomes `light.x`). Its name, area,
+icon and labels are kept. Update automations, scenes and dashboards that use the old ID.
+
 ## Tests
 
 ```shell

@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Callable
 
 from zwave_js_server.client import Client as ZwaveClient
+from zwave_js_server.const import CommandClass
 from zwave_js_server.exceptions import BaseZwaveJSServerError, InvalidServerVersion
 from zwave_js_server.model.node import Node as ZwaveNode
 from zwave_js_server.model.notification import (
@@ -57,6 +58,7 @@ from .const import (
     CONF_ADDON_NETWORK_KEY,
     CONF_DATA_COLLECTION_OPTED_IN,
     CONF_INTEGRATION_CREATED_ADDON,
+    CONF_LIGHT_CHANNELS,
     CONF_NETWORK_KEY,
     CONF_USB_PATH,
     CONF_USE_ADDON,
@@ -70,9 +72,13 @@ from .const import (
     ZWAVE_JS_VALUE_NOTIFICATION_EVENT,
     ZWAVE_JS_VALUE_UPDATED_EVENT,
 )
-from .discovery import ZwaveDiscoveryInfo, async_discover_values
+from .discovery import (
+    ZwaveDiscoveryInfo,
+    async_discover_values,
+    async_is_duplicate_channel,
+)
 from .helpers import async_enable_statistics, get_device_id, get_unique_id
-from .migrate import async_migrate_discovered_value
+from .migrate import async_change_platform, async_migrate_discovered_value
 from .services import ZWaveServices
 
 CONNECT_TIMEOUT = 10
@@ -133,6 +139,14 @@ async def async_setup_entry(  # noqa: C901
     entry_hass_data[DATA_PLATFORM_SETUP] = {}
 
     registered_unique_ids: dict[str, dict[str, set[str]]] = defaultdict(dict)
+    light_channels = set(entry.options.get(CONF_LIGHT_CHANNELS, []))
+
+    async def async_entry_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        """Reload when the type of a channel changed."""
+        if set(entry.options.get(CONF_LIGHT_CHANNELS, [])) != light_channels:
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(async_entry_updated))
 
     async def async_on_node_ready(node: ZwaveNode) -> None:
         """Handle node ready event."""
@@ -148,9 +162,34 @@ async def async_setup_entry(  # noqa: C901
 
         value_updates_disc_info = []
 
+        # clean up entities that only duplicated other channels
+        for value in node.values.values():
+            if async_is_duplicate_channel(value):
+                unique_id = get_unique_id(
+                    client.driver.controller.home_id, value.value_id
+                )
+                for platform in ("light", "switch"):
+                    if entity_id := ent_reg.async_get_entity_id(
+                        platform, DOMAIN, unique_id
+                    ):
+                        ent_reg.async_remove(entity_id)
+
         # run discovery on all node values and create/update entities
-        for disc_info in async_discover_values(node):
+        for disc_info in async_discover_values(node, light_channels):
             platform = disc_info.platform
+
+            # A relay channel can be changed between a switch and a light
+            if disc_info.primary_value.command_class == CommandClass.SWITCH_BINARY:
+                async_change_platform(
+                    ent_reg,
+                    entry,
+                    get_unique_id(
+                        client.driver.controller.home_id,
+                        disc_info.primary_value.value_id,
+                    ),
+                    "switch" if platform == "light" else "light",
+                    platform,
+                )
 
             # This migration logic was added in 2021.3 to handle a breaking change to
             # the value_id format. Some time in the future, this call (as well as the
@@ -249,7 +288,9 @@ async def async_setup_entry(  # noqa: C901
         """Handle node removed event."""
         # grab device in device registry attached to this node
         dev_id = get_device_id(client, node)
-        device = dev_reg.async_get_device({dev_id})
+        device = dev_reg.async_get_device_by_identifier(dev_id, entry.entry_id)
+        if device is None:
+            return
         # note: removal of entity registry entry is handled by core
         dev_reg.async_remove_device(device.id)
         registered_unique_ids.pop(device.id, None)
@@ -257,7 +298,9 @@ async def async_setup_entry(  # noqa: C901
     @callback
     def async_on_value_notification(notification: ValueNotification) -> None:
         """Relay stateless value notification events from Z-Wave nodes to hass."""
-        device = dev_reg.async_get_device({get_device_id(client, notification.node)})
+        device = dev_reg.async_get_device_by_identifier(
+            get_device_id(client, notification.node), entry.entry_id
+        )
         raw_value = value = notification.value
         if notification.metadata.states:
             value = notification.metadata.states.get(str(value), value)
@@ -286,7 +329,9 @@ async def async_setup_entry(  # noqa: C901
         notification: EntryControlNotification | NotificationNotification,
     ) -> None:
         """Relay stateless notification events from Z-Wave nodes to hass."""
-        device = dev_reg.async_get_device({get_device_id(client, notification.node)})
+        device = dev_reg.async_get_device_by_identifier(
+            get_device_id(client, notification.node), entry.entry_id
+        )
         event_data = {
             ATTR_DOMAIN: DOMAIN,
             ATTR_NODE_ID: notification.node.node_id,
@@ -334,7 +379,9 @@ async def async_setup_entry(  # noqa: C901
         except StopIteration:
             return
 
-        device = dev_reg.async_get_device({get_device_id(client, value.node)})
+        device = dev_reg.async_get_device_by_identifier(
+            get_device_id(client, value.node), entry.entry_id
+        )
 
         unique_id = get_unique_id(
             client.driver.controller.home_id, disc_info.primary_value.value_id
@@ -425,7 +472,9 @@ async def async_setup_entry(  # noqa: C901
         # Check for nodes that no longer exist and remove them
         stored_devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
         known_devices = [
-            dev_reg.async_get_device({get_device_id(client, node)})
+            dev_reg.async_get_device_by_identifier(
+                get_device_id(client, node), entry.entry_id
+            )
             for node in client.driver.controller.nodes.values()
         ]
 

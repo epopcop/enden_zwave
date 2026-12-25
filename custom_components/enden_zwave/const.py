@@ -1,4 +1,5 @@
 """Constants for the Z-Wave JS integration."""
+
 import logging
 
 CONF_ADDON_DEVICE = "device"
@@ -9,6 +10,8 @@ CONF_INTEGRATION_CREATED_ADDON = "integration_created_addon"
 CONF_NETWORK_KEY = "network_key"
 CONF_USB_PATH = "usb_path"
 CONF_USE_ADDON = "use_addon"
+# Value IDs of the relay channels that are shown as a light instead of a switch
+CONF_LIGHT_CHANNELS = "light_channels"
 CONF_DATA_COLLECTION_OPTED_IN = "data_collection_opted_in"
 DOMAIN = "enden_zwave"
 

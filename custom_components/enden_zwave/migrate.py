@@ -8,6 +8,7 @@ import logging
 from zwave_js_server.client import Client as ZwaveClient
 from zwave_js_server.model.value import Value as ZwaveValue
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntry
@@ -244,3 +245,35 @@ def get_old_value_ids(value: ZwaveValue) -> list[str]:
     value_ids.extend([f"{value.node.node_id}.{value_id}", value_id])
 
     return value_ids
+
+
+@callback
+def async_change_platform(
+    ent_reg: EntityRegistry,
+    entry: ConfigEntry,
+    unique_id: str,
+    old_platform: str,
+    new_platform: str,
+) -> None:
+    """Replace an entity by one of another platform, keeping the user's settings."""
+    old_entity_id = ent_reg.async_get_entity_id(old_platform, DOMAIN, unique_id)
+    if old_entity_id is None:
+        return
+    old_entry = ent_reg.async_get(old_entity_id)
+    if not ent_reg.async_get_entity_id(new_platform, DOMAIN, unique_id):
+        new_entry = ent_reg.async_get_or_create(
+            new_platform,
+            DOMAIN,
+            unique_id,
+            suggested_object_id=old_entity_id.split(".", 1)[1],
+            config_entry=entry,
+            device_id=old_entry.device_id,
+        )
+        ent_reg.async_update_entity(
+            new_entry.entity_id,
+            area_id=old_entry.area_id,
+            icon=old_entry.icon,
+            labels=old_entry.labels,
+            name=old_entry.name,
+        )
+    ent_reg.async_remove(old_entity_id)
