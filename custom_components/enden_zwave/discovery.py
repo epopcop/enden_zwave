@@ -128,6 +128,10 @@ class ZWaveDiscoverySchema:
     device_class_generic: set[str | int] | None = None
     # [optional] the node's specific device class must match ANY of these values
     device_class_specific: set[str | int] | None = None
+    # [optional] the generic device class of the value's endpoint must match ANY of these
+    endpoint_device_class_generic: set[str | int] | None = None
+    # [optional] the specific device class of the value's endpoint must match ANY of these
+    endpoint_device_class_specific: set[str | int] | None = None
     # [optional] additional values that ALL need to be present on the node for this scheme to pass
     required_values: list[ZWaveValueDiscoverySchema] | None = None
     # [optional] additional values that MAY NOT be present on the node for this scheme to pass
@@ -174,6 +178,19 @@ SWITCH_MULTILEVEL_CURRENT_VALUE_SCHEMA = ZWaveValueDiscoverySchema(
 SWITCH_BINARY_CURRENT_VALUE_SCHEMA = ZWaveValueDiscoverySchema(
     command_class={CommandClass.SWITCH_BINARY}, property={"currentValue"}
 )
+
+# Blind channels of the Domex wall switches. Only the endpoint is a motor control, the
+# node itself is a binary switch.
+DOMEX_BLIND_CHANNEL: dict[str, Any] = {
+    "hint": "timed_blind",
+    "manufacturer_id": {0x0000},
+    "product_id": {0x0006},
+    "product_type": {0x0004},
+    "endpoint_device_class_generic": {17},  # Multilevel Switch
+    "endpoint_device_class_specific": {5},  # Motor Control Class A
+    "primary_value": SWITCH_MULTILEVEL_CURRENT_VALUE_SCHEMA,
+    "allow_multi": True,
+}
 
 # For device class mapping see:
 # https://github.com/zwave-js/node-zwave-js/blob/master/packages/config/config/deviceClasses.json
@@ -253,6 +270,10 @@ DISCOVERY_SCHEMAS = [
         product_type={0x0003},
         primary_value=SWITCH_MULTILEVEL_CURRENT_VALUE_SCHEMA,
     ),
+    # Domex wall switch with blind channels: travel time settings and the cover.
+    # The light entity these channels had before is still created further down.
+    ZWaveDiscoverySchema(platform="number", **DOMEX_BLIND_CHANNEL),
+    ZWaveDiscoverySchema(platform="cover", **DOMEX_BLIND_CHANNEL),
     # Vision Security ZL7432 In Wall Dual Relay Switch
     ZWaveDiscoverySchema(
         platform="switch",
@@ -651,6 +672,10 @@ def async_discover_values(node: ZwaveNode) -> Generator[ZwaveDiscoveryInfo]:
             ):
                 continue
 
+            # check device class of the value's endpoint
+            if not check_endpoint_device_class(value, schema):
+                continue
+
             # check primary value
             if not check_value(value, schema.primary_value):
                 continue
@@ -732,6 +757,27 @@ def check_value(value: ZwaveValue, schema: ZWaveValueDiscoverySchema) -> bool:
     if schema.type is not None and value.metadata.type not in schema.type:
         return False
     return True
+
+
+@callback
+def check_endpoint_device_class(
+    value: ZwaveValue, schema: ZWaveDiscoverySchema
+) -> bool:
+    """Check if the device class of the value's endpoint matches."""
+    if (
+        schema.endpoint_device_class_generic is None
+        and schema.endpoint_device_class_specific is None
+    ):
+        return True
+    for endpoint in value.node.endpoints:
+        if endpoint.index == value.endpoint and endpoint.data.get("deviceClass"):
+            device_class = endpoint.device_class
+            return check_device_class(
+                device_class.generic, schema.endpoint_device_class_generic
+            ) and check_device_class(
+                device_class.specific, schema.endpoint_device_class_specific
+            )
+    return False
 
 
 @callback

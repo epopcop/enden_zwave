@@ -155,14 +155,16 @@ async def async_setup_entry(  # noqa: C901
             # This migration logic was added in 2021.3 to handle a breaking change to
             # the value_id format. Some time in the future, this call (as well as the
             # helper functions) can be removed.
-            async_migrate_discovered_value(
-                hass,
-                ent_reg,
-                registered_unique_ids[device.id][platform],
-                device,
-                client,
-                disc_info,
-            )
+            # The travel time numbers have their own unique IDs, nothing to migrate.
+            if (platform, disc_info.platform_hint) != ("number", "timed_blind"):
+                async_migrate_discovered_value(
+                    hass,
+                    ent_reg,
+                    registered_unique_ids[device.id][platform],
+                    device,
+                    client,
+                    disc_info,
+                )
 
             if platform not in platform_setup_tasks:
                 platform_setup_tasks[platform] = hass.async_create_task(

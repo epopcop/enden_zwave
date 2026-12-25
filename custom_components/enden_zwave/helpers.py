@@ -20,7 +20,13 @@ from homeassistant.helpers.entity_registry import (
     async_get as async_get_ent_reg,
 )
 
-from .const import CONF_DATA_COLLECTION_OPTED_IN, DATA_CLIENT, DOMAIN
+from .const import (
+    CONF_DATA_COLLECTION_OPTED_IN,
+    DATA_CLIENT,
+    DATA_TRAVEL_TIMES,
+    DOMAIN,
+)
+from .timed_blind import TravelTimes
 
 
 @callback
@@ -141,3 +147,12 @@ def async_get_node_from_entity_id(
     # tied to a device
     assert entity_entry.device_id
     return async_get_node_from_device_id(hass, entity_entry.device_id, dev_reg)
+
+
+@callback
+def async_get_travel_times(
+    hass: HomeAssistant, entry: ConfigEntry, value: ZwaveValue
+) -> TravelTimes:
+    """Get the travel times shared by the entities of one timed blind."""
+    travel_times = hass.data[DOMAIN][entry.entry_id].setdefault(DATA_TRAVEL_TIMES, {})
+    return travel_times.setdefault(value.value_id, TravelTimes())

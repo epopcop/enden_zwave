@@ -1,0 +1,7 @@
+homeassistant==2026.12.3
+aiohasupervisor
+aiousbwatcher
+ifaddr
+serialx
+pytest
+zwave-js-server-python==0.27.1
